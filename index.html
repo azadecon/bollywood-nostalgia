@@ -833,10 +833,21 @@ async function testAndSaveToken() {
     const res = await fetch(GIST_API, { headers: { Authorization: `token ${token}` } });
     if (res.status === 404) throw new Error('Token works but Gist not found — wrong token?');
     if (!res.ok) throw new Error(`GitHub said: ${res.status}`);
+    const data = await res.json();
+    const content = data.files[GIST_FILE]?.content;
+    const remote = content ? (JSON.parse(content).ratings || {}) : {};
+    const remoteCount = Object.keys(remote).length;
+    const localCount  = Object.keys(ratings).length;
+    // merge: remote + local, then push merged result back
+    const merged = { ...remote, ...ratings };
     localStorage.setItem('gh_token', token);
-    msg.textContent = '✓ Connected! Pushing your local ratings to Gist now…'; msg.className = 'sync-msg ok';
+    Object.assign(ratings, merged);
+    saveRatings();
+    renderAll();
+    msg.textContent = `✓ Connected! Merged ${remoteCount} remote + ${localCount} local ratings. Saving…`;
+    msg.className = 'sync-msg ok';
     await pushToGist();
-    setTimeout(closeSyncModal, 1200);
+    setTimeout(closeSyncModal, 1500);
   } catch (e) {
     msg.textContent = '✗ ' + e.message; msg.className = 'sync-msg error';
   }
