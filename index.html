@@ -183,6 +183,21 @@
   .btn-rate.active-loved  { background: #5a0020; border-color: #ff6b8a; color: #ff9ab5; }
   .btn-rate.active-skip   { background: #1a1a1a; border-color: #555;    color: #999; }
 
+  .btn-link {
+    padding: 5px 8px;
+    border: 1.5px solid #3a1a00;
+    border-radius: 20px;
+    background: none;
+    color: #9a7060;
+    font-size: 0.72rem;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    transition: all 0.15s;
+  }
+  .btn-link:hover { border-color: #8B4513; color: #f5c6a0; }
+
   .filter-bar {
     display: flex;
     gap: 10px;
@@ -484,6 +499,8 @@ function renderAlbums() {
             <div class="song-singer">${song.singers}</div>
           </div>
           <div class="song-actions">
+            <a class="btn-link" href="${ytLink(song.title, album.movie)}" target="_blank" title="Search on YouTube">▶ YT</a>
+            <a class="btn-link" href="${spLink(song.title, album.movie)}" target="_blank" title="Search on Spotify">♫ SP</a>
             <button class="btn-rate ${r === 'loved' ? 'active-loved' : ''}"
               onclick="rate('${esc(album.movie)}','${esc(song.title)}','loved')">❤️ Love</button>
             <button class="btn-rate ${r === 'skip' ? 'active-skip' : ''}"
@@ -561,6 +578,14 @@ document.querySelectorAll('.filter-btn').forEach(btn => {
 
 function esc(s) {
   return s.replace(/'/g, "\\'");
+}
+
+function ytLink(title, movie) {
+  return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(title + ' ' + movie + ' song');
+}
+
+function spLink(title, movie) {
+  return 'https://open.spotify.com/search/' + encodeURIComponent(title + ' ' + movie);
 }
 
 // ─── EXPORT / IMPORT ─────────────────────────────────────────────────────────
