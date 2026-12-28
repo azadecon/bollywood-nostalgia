@@ -312,10 +312,13 @@
   <nav id="year-nav"></nav>
   <main id="main-content">
     <div class="filter-bar">
-      <span style="font-size:0.8rem;color:#9a7060;">Show:</span>
+      <span style="font-size:0.8rem;color:#9a7060;">Songs:</span>
       <button class="filter-btn active" data-filter="all">All</button>
       <button class="filter-btn" data-filter="unheard">Unheard only</button>
       <button class="filter-btn" data-filter="loved">Loved only</button>
+      <span style="font-size:0.8rem;color:#3a1a00;margin:0 2px">|</span>
+      <span style="font-size:0.8rem;color:#9a7060;">Albums:</span>
+      <button class="filter-btn" id="btn-fresh" onclick="toggleFresh()">Fresh only</button>
       <div style="flex:1"></div>
       <button class="filter-btn" onclick="exportLovedTxt()" title="Download your loved songs as a text file">⬇ Export Loved</button>
       <button class="filter-btn" onclick="exportJSON()" title="Backup all ratings to JSON">⬇ Backup JSON</button>
@@ -522,6 +525,7 @@ function setRating(movie, title, state) {
 
 // ─── RENDER ──────────────────────────────────────────────────────────────────
 let activeFilter = 'all';
+let freshOnly = false;
 let openAlbums = new Set();
 
 function getYears() {
@@ -570,6 +574,7 @@ function renderAlbums() {
 
     const albumsHtml = albums.map(album => {
       const { rated, total } = albumProgress(album);
+      if (freshOnly && rated > 0) return '';
       const pct = total ? Math.round(rated / total * 100) : 0;
       const albumKey = album.movie.replace(/[^a-z0-9]/gi, '_');
       const isOpen = openAlbums.has(album.movie);
@@ -656,13 +661,19 @@ function scrollToYear(year) {
   if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-document.querySelectorAll('.filter-btn').forEach(btn => {
+document.querySelectorAll('.filter-btn[data-filter]').forEach(btn => {
   btn.addEventListener('click', () => {
     activeFilter = btn.dataset.filter;
-    document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.filter-btn[data-filter]').forEach(b => b.classList.toggle('active', b === btn));
     renderAll();
   });
 });
+
+function toggleFresh() {
+  freshOnly = !freshOnly;
+  document.getElementById('btn-fresh').classList.toggle('active', freshOnly);
+  renderAll();
+}
 
 function esc(s) {
   return s.replace(/'/g, "\\'");
