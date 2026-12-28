@@ -219,6 +219,52 @@
   .filter-btn.active { background: #3a1a00; border-color: #FFD700; color: #FFD700; }
 
   .empty-msg { color: #5a3020; font-size: 0.9rem; padding: 20px 0; }
+
+  .sync-btn {
+    background: none; border: 1.5px solid #3a1a00; border-radius: 20px;
+    color: #c8a070; font-size: 0.8rem; padding: 6px 14px; cursor: pointer;
+    display: flex; align-items: center; gap: 6px; transition: all 0.15s;
+    white-space: nowrap;
+  }
+  .sync-btn:hover { border-color: #FFD700; color: #FFD700; }
+  .sync-dot { width: 7px; height: 7px; border-radius: 50%; background: #5a3020; flex-shrink: 0; }
+  .sync-dot.ok     { background: #4caf50; }
+  .sync-dot.busy   { background: #FFD700; animation: pulse 1s infinite; }
+  .sync-dot.error  { background: #e53935; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  .modal-backdrop {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,0.75); z-index: 100;
+    align-items: center; justify-content: center;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: #1f0a00; border: 1px solid #3a1a00; border-radius: 14px;
+    padding: 28px; width: 420px; max-width: 95vw;
+  }
+  .modal h2 { color: #FFD700; font-size: 1.1rem; margin-bottom: 6px; }
+  .modal p  { color: #9a7060; font-size: 0.82rem; line-height: 1.5; margin-bottom: 16px; }
+  .modal label { display: block; color: #c8a070; font-size: 0.8rem; margin-bottom: 6px; }
+  .modal input[type=text], .modal input[type=password] {
+    width: 100%; background: #0f0500; border: 1px solid #3a1a00; border-radius: 8px;
+    color: #f5e6d0; font-size: 0.85rem; padding: 9px 12px; outline: none;
+    margin-bottom: 14px;
+  }
+  .modal input:focus { border-color: #8B4513; }
+  .modal-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+  .btn-primary {
+    background: #8B1A1A; border: none; border-radius: 8px; color: #FFD700;
+    font-size: 0.85rem; padding: 8px 18px; cursor: pointer; transition: background 0.15s;
+  }
+  .btn-primary:hover { background: #C41E3A; }
+  .btn-ghost {
+    background: none; border: 1.5px solid #3a1a00; border-radius: 8px;
+    color: #9a7060; font-size: 0.85rem; padding: 8px 14px; cursor: pointer;
+  }
+  .sync-msg { font-size: 0.78rem; margin-top: 10px; min-height: 18px; }
+  .sync-msg.ok    { color: #4caf50; }
+  .sync-msg.error { color: #e53935; }
 </style>
 </head>
 <body>
@@ -242,7 +288,26 @@
       <div class="lbl">○ Unheard</div>
     </div>
   </div>
+  <button class="sync-btn" onclick="openSyncModal()" title="Sync settings">
+    <span class="sync-dot" id="sync-dot"></span>
+    <span id="sync-label">Sync</span>
+  </button>
 </header>
+
+<div class="modal-backdrop" id="sync-modal">
+  <div class="modal">
+    <h2>⚙ Sync Settings</h2>
+    <p>Paste your GitHub token below — it's stored only in this browser, never sent to anyone except GitHub's Gist API to save your ratings privately.</p>
+    <p>Get your token: run <code style="background:#0f0500;padding:2px 6px;border-radius:4px;font-size:0.8rem">gh auth token</code> in your terminal, or create a classic PAT at <strong>github.com/settings/tokens</strong> with only <strong>gist</strong> scope.</p>
+    <label>GitHub Token</label>
+    <input type="password" id="gh-token-input" placeholder="ghp_... or gho_..." autocomplete="off">
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="closeSyncModal()">Cancel</button>
+      <button class="btn-primary" onclick="testAndSaveToken()">Save &amp; Sync Now</button>
+    </div>
+    <div class="sync-msg" id="sync-modal-msg"></div>
+  </div>
+</div>
 
 <div class="layout">
   <nav id="year-nav"></nav>
@@ -639,10 +704,118 @@ function handleImport(e) {
   e.target.value = '';
 }
 
+// ─── GIST SYNC ───────────────────────────────────────────────────────────────
+const GIST_ID   = '399c4616478ad0b96f68a5399fa4c5dd';
+const GIST_FILE = 'ratings.json';
+const GIST_API  = `https://api.github.com/gists/${GIST_ID}`;
+
+let syncTimer = null;
+
+function ghToken() { return localStorage.getItem('gh_token') || ''; }
+
+function setSyncStatus(state, text) {
+  const dot   = document.getElementById('sync-dot');
+  const label = document.getElementById('sync-label');
+  dot.className   = 'sync-dot ' + state;
+  label.textContent = text;
+}
+
+async function pushToGist() {
+  const token = ghToken();
+  if (!token) return;
+  setSyncStatus('busy', 'Saving…');
+  try {
+    const body = JSON.stringify({ ratings });
+    const res = await fetch(GIST_API, {
+      method: 'PATCH',
+      headers: { Authorization: `token ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ files: { [GIST_FILE]: { content: body } } }),
+    });
+    if (!res.ok) throw new Error(res.status);
+    const ts = new Date().toLocaleTimeString();
+    setSyncStatus('ok', `Synced ${ts}`);
+  } catch (e) {
+    setSyncStatus('error', 'Sync failed');
+  }
+}
+
+async function pullFromGist() {
+  const token = ghToken();
+  if (!token) return;
+  setSyncStatus('busy', 'Loading…');
+  try {
+    const res = await fetch(GIST_API, {
+      headers: { Authorization: `token ${token}` },
+    });
+    if (!res.ok) throw new Error(res.status);
+    const data = await res.json();
+    const content = data.files[GIST_FILE]?.content;
+    if (!content) return;
+    const remote = JSON.parse(content).ratings || {};
+    Object.assign(ratings, remote);
+    saveRatings();
+    renderAll();
+    setSyncStatus('ok', 'Loaded from Gist');
+  } catch (e) {
+    setSyncStatus('error', 'Load failed');
+  }
+}
+
+function schedulePush() {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(pushToGist, 800);
+}
+
+// patch setRating to also schedule a push
+const _origSetRating = setRating;
+function setRating(movie, title, state) {
+  const key = getKey(movie, title);
+  if (ratings[key] === state) ratings[key] = 'unheard';
+  else ratings[key] = state;
+  saveRatings();
+  renderAll();
+  schedulePush();
+}
+
+// Settings modal
+function openSyncModal() {
+  document.getElementById('gh-token-input').value = ghToken();
+  document.getElementById('sync-modal-msg').textContent = '';
+  document.getElementById('sync-modal').classList.add('open');
+}
+function closeSyncModal() {
+  document.getElementById('sync-modal').classList.remove('open');
+}
+document.getElementById('sync-modal').addEventListener('click', e => {
+  if (e.target === e.currentTarget) closeSyncModal();
+});
+
+async function testAndSaveToken() {
+  const token = document.getElementById('gh-token-input').value.trim();
+  const msg   = document.getElementById('sync-modal-msg');
+  if (!token) { msg.textContent = 'Paste your token first.'; msg.className = 'sync-msg error'; return; }
+  msg.textContent = 'Testing…'; msg.className = 'sync-msg';
+  try {
+    const res = await fetch(GIST_API, { headers: { Authorization: `token ${token}` } });
+    if (res.status === 404) throw new Error('Token works but Gist not found — wrong token?');
+    if (!res.ok) throw new Error(`GitHub said: ${res.status}`);
+    localStorage.setItem('gh_token', token);
+    msg.textContent = '✓ Connected! Pushing your local ratings to Gist now…'; msg.className = 'sync-msg ok';
+    await pushToGist();
+    setTimeout(closeSyncModal, 1200);
+  } catch (e) {
+    msg.textContent = '✗ ' + e.message; msg.className = 'sync-msg error';
+  }
+}
+
 // ─── INIT ────────────────────────────────────────────────────────────────────
-// Auto-open the first album of the first year to get started
 if (DATA.length) openAlbums.add(DATA[0].movie);
 renderAll();
+if (ghToken()) {
+  pullFromGist();
+} else {
+  setSyncStatus('', 'Sync');
+}
 </script>
 </body>
 </html>
