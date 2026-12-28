@@ -237,6 +237,11 @@
       <button class="filter-btn active" data-filter="all">All</button>
       <button class="filter-btn" data-filter="unheard">Unheard only</button>
       <button class="filter-btn" data-filter="loved">Loved only</button>
+      <div style="flex:1"></div>
+      <button class="filter-btn" onclick="exportLovedTxt()" title="Download your loved songs as a text file">⬇ Export Loved</button>
+      <button class="filter-btn" onclick="exportJSON()" title="Backup all ratings to JSON">⬇ Backup JSON</button>
+      <button class="filter-btn" onclick="importJSON()" title="Restore ratings from a backup JSON">⬆ Restore</button>
+      <input type="file" id="import-file" accept=".json" style="display:none" onchange="handleImport(event)">
     </div>
     <div id="albums-container"></div>
   </main>
@@ -556,6 +561,57 @@ document.querySelectorAll('.filter-btn').forEach(btn => {
 
 function esc(s) {
   return s.replace(/'/g, "\\'");
+}
+
+// ─── EXPORT / IMPORT ─────────────────────────────────────────────────────────
+function downloadFile(filename, content, mime) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content], { type: mime }));
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function exportLovedTxt() {
+  const lines = [];
+  DATA.forEach(album => {
+    const loved = album.songs.filter(s => getRating(album.movie, s.title) === 'loved');
+    if (!loved.length) return;
+    lines.push(`\n── ${album.movie} (${album.year}) ──`);
+    loved.forEach((s, i) => lines.push(`  ${i+1}. ${s.title}  [${s.singers}]`));
+  });
+  if (!lines.length) { alert('No loved songs yet!'); return; }
+  const total = Object.values(ratings).filter(v => v === 'loved').length;
+  const header = `Bollywood Nostalgia — Loved Songs\nExported: ${new Date().toLocaleDateString()}\nTotal: ${total} songs\n`;
+  downloadFile('bollywood-loved.txt', header + lines.join('\n'), 'text/plain');
+}
+
+function exportJSON() {
+  const payload = { exportedAt: new Date().toISOString(), ratings };
+  downloadFile('bollywood-ratings-backup.json', JSON.stringify(payload, null, 2), 'application/json');
+}
+
+function importJSON() {
+  document.getElementById('import-file').click();
+}
+
+function handleImport(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const parsed = JSON.parse(ev.target.result);
+      const data = parsed.ratings || parsed;
+      if (typeof data !== 'object') throw new Error();
+      Object.assign(ratings, data);
+      saveRatings();
+      renderAll();
+      alert(`Restored! ${Object.keys(data).length} rating entries loaded.`);
+    } catch { alert('Could not read the file — make sure it\'s a valid backup JSON.'); }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
 }
 
 // ─── INIT ────────────────────────────────────────────────────────────────────
