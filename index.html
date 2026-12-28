@@ -732,6 +732,7 @@ function handleImport(e) {
       saveRatings();
       renderAll();
       alert(`Restored! ${Object.keys(data).length} rating entries loaded.`);
+      if (ghToken()) pushToGist();
     } catch { alert('Could not read the file — make sure it\'s a valid backup JSON.'); }
   };
   reader.readAsText(file);
